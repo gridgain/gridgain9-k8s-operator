@@ -1,0 +1,68 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: init-sidecar-cluster
+spec:
+  replicas: 3
+  
+  persistence:
+    enabled: true
+    size: 20Gi
+  
+  license:
+    secretName: gridgain-license
+    secretKey: license.conf
+  
+  # Custom init container to set up volumes
+  initContainers:
+    - name: volume-permissions
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - |
+          chown -R 1001:1001 /persistence
+          chmod -R 755 /persistence
+          echo "Volume permissions set"
+      volumeMounts:
+        - name: persistence
+          mountPath: /persistence
+      securityContext:
+        runAsUser: 0
+  
+  # Sidecar container for log collection
+  sidecars:
+    - name: log-collector
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - |
+          while true; do
+            echo "Collecting logs at $(date)"
+            sleep 60
+          done
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+  
+  # Additional volumes for logs
+  extraVolumes:
+    - name: logs
+      emptyDir: {}
+  
+  extraVolumeMounts:
+    - name: logs
+      mountPath: /opt/gridgain/logs
+  
+  resources:
+    requests:
+      cpu: 1000m
+      memory: 4Gi
+    limits:
+      cpu: 2000m
+      memory: 8Gi

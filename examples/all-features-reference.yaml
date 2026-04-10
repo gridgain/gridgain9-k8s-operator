@@ -1,0 +1,353 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: all-features-reference
+  namespace: default
+spec:
+  # Basic configuration
+  replicas: 3
+  
+  # Image configuration
+  image:
+    registry: docker.io
+    repository: gridgain/gridgain9
+    tag: "9.1.20"
+    pullPolicy: IfNotPresent
+  
+  # Image pull secrets
+  imagePullSecrets:
+    - name: my-registry-secret
+  
+  # Resource requirements
+  resources:
+    requests:
+      cpu: 2000m
+      memory: 8Gi
+    limits:
+      cpu: 2000m
+      memory: 8Gi
+  
+  # Persistent storage
+  persistence:
+    enabled: true
+    size: 100Gi
+    storageClassName: standard-rwo
+    # existingClaim: my-existing-pvc  # Use existing PVC
+    volumePermissions:
+      enabled: true
+      image:
+        registry: docker.io
+        repository: bitnami/bitnami-shell
+        tag: latest
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+    additionalVolumes:
+      raft:
+        enabled: true
+        mountPath: /raft
+        size: 50Gi
+        storageClassName: standard-rwo
+      logs:
+        enabled: true
+        mountPath: /logs
+        size: 20Gi
+        storageClassName: standard-rwo
+  
+  # Storage profile
+  storage:
+    profile:
+      memoryPercentage: 60
+  
+  # License configuration
+  license:
+    # Option 1: Inline content
+    content: |
+      {"edition":"ULTIMATE"...}
+    # Option 2: From secret
+    # secretName: gridgain-license
+    # secretKey: license.conf
+    mountPath: /opt/gridgain/etc/license.conf
+  
+  # Cluster configuration (authentication, SSL, etc.)
+  clusterConfig:
+    # Option 1: Inline content
+    content: |
+      {
+        "security": {
+          "authentication": {
+            "enabled": true,
+            "providers": [
+              {
+                "name": "basic",
+                "type": "basic",
+                "users": [
+                  {"username": "admin", "password": "admin", "roles": ["system"]}
+                ]
+              }
+            ]
+          }
+        }
+      }
+    # Option 2: From secret
+    # secretName: cluster-config-secret
+    # secretKey: cluster.conf
+    # Option 3: From configmap
+    # configMapName: cluster-config-cm
+    mountPath: /opt/gridgain/etc/cluster.conf
+  
+  # GridGain node configuration
+  gridgainConfig:
+    # Option 1: Inline content
+    content: |
+      ignite {
+        clientConnector {
+          port=10800
+        }
+        network {
+          nodeFinder {
+            netClusterNodes=[
+              "all-features-reference-headless:27100"
+            ]
+            type=STATIC
+          }
+          port=27100
+        }
+        rest {
+          port=10300
+        }
+        sql {
+          nodeMemoryQuota="60%"
+        }
+      }
+    # Option 2: From configmap
+    # configMapName: gridgain-config
+    mountPath: /opt/gridgain/etc/gridgain-config.conf
+  
+  # JMX monitoring
+  jmx:
+    enabled: true
+    port: 9404
+    config: |
+      lowercaseOutputName: true
+      rules:
+        - pattern: '^java.lang<type=Memory><HeapMemoryUsage>used'
+          name: jvm_memory_heap_used
+          type: GAUGE
+  
+  # Custom services
+  services:
+    - name: rest
+      type: LoadBalancer
+      ports:
+        - name: rest
+          port: 10300
+          targetPort: 10300
+      externalTrafficPolicy: Local
+      sessionAffinity: ClientIP
+      annotations:
+        service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    - name: client
+      type: NodePort
+      ports:
+        - name: client
+          port: 10800
+          targetPort: 10800
+          nodePort: 30800
+  
+  # Health probes
+  probes:
+    liveness:
+      httpGet:
+        path: /health/liveness
+        port: 10300
+      initialDelaySeconds: 30
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      httpGet:
+        path: /health/readiness
+        port: 10300
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 10
+      failureThreshold: 3
+    startup:
+      httpGet:
+        path: /health/readiness
+        port: 10300
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 10
+      failureThreshold: 30
+  
+  # Pod Disruption Budget
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+    # maxUnavailable: 1  # Alternative to minAvailable
+  
+  # Upgrade and rollback configuration
+  upgradeConfig:
+    nodeTimeoutSeconds: 600         # Timeout for single node upgrade (10 min)
+    clusterTimeoutSeconds: 1800     # Timeout for entire cluster upgrade (30 min)
+    failureThresholdPercent: 20     # Auto-rollback if >20% pods unhealthy
+    rollbackTimeoutSeconds: 1800    # Timeout for rollback operation (30 min)
+    maxUnavailable: 1               # Max pods unavailable during upgrade
+    maxSurge: 0                     # Max extra pods (0 or 1 for StatefulSets)
+  
+  # Manual rollback trigger (set to true to rollback to last stable state)
+  # rollback: false
+  
+  # Pod scheduling
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-type
+                operator: In
+                values:
+                  - database
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: zone
+                operator: In
+                values:
+                  - zone-a
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: gridgain9
+          topologyKey: kubernetes.io/hostname
+  
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: database
+      effect: NoSchedule
+  
+  nodeSelector:
+    node-type: database
+  
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: gridgain9
+  
+  # Security contexts
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    fsGroup: 1001
+    seccompProfile:
+      type: RuntimeDefault
+  
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    runAsNonRoot: true
+    runAsUser: 1001
+    capabilities:
+      drop:
+        - ALL
+  
+  # StatefulSet configuration
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      partition: 0
+  
+  revisionHistoryLimit: 10
+  minReadySeconds: 10
+  terminationGracePeriodSeconds: 30
+  
+  # Priority and scheduling
+  priorityClassName: high-priority
+  runtimeClassName: kata
+  schedulerName: default-scheduler
+  
+  # Custom labels and annotations
+  labels:
+    team: platform
+    environment: production
+  
+  annotations:
+    description: "All features reference example"
+  
+  podLabels:
+    app-component: database
+    monitoring: enabled
+  
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "10300"
+  
+  # Init containers
+  initContainers:
+    - name: init-permissions
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - |
+          chown -R 1001:1001 /persistence
+      volumeMounts:
+        - name: persistence
+          mountPath: /persistence
+      securityContext:
+        runAsUser: 0
+  
+  # Sidecar containers
+  sidecars:
+    - name: log-exporter
+      image: fluent/fluent-bit:2.0
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+  
+  # Extra volumes and mounts
+  extraVolumes:
+    - name: custom-config
+      configMap:
+        name: my-custom-config
+    - name: secrets
+      secret:
+        secretName: my-secrets
+  
+  extraVolumeMounts:
+    - name: custom-config
+      mountPath: /etc/custom
+    - name: secrets
+      mountPath: /etc/secrets
+      readOnly: true
+  
+  # Environment variables
+  extraEnvVars:
+    - name: GRIDGAIN9_EXTRA_JVM_ARGS
+      value: "-Xms8g -Xmx8g -XX:+UseG1GC"
+  
+  # GridGain working directory
+  gridgainWorkDir: /persistence
+  
+  # Service account
+  serviceAccountName: gridgain-sa
+  
+  # Host networking (usually not recommended)
+  # hostNetwork: true
+  # dnsPolicy: ClusterFirstWithHostNet
+
+---
+# Note: This is a comprehensive reference showing ALL available fields.
+# Most deployments will only need a subset of these fields.
+# See examples/ directory for practical, focused examples.

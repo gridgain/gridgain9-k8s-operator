@@ -1,0 +1,85 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: ha-cluster
+spec:
+  replicas: 5  # More replicas for high availability
+  
+  persistence:
+    enabled: true
+    size: 50Gi
+    storageClassName: fast-ssd  # Use fast storage
+  
+  license:
+    secretName: gridgain-license
+    secretKey: license.conf
+  
+  # Resource requests for HA workload
+  resources:
+    requests:
+      cpu: 4000m
+      memory: 16Gi
+    limits:
+      cpu: 8000m
+      memory: 32Gi
+  
+  # Pod Disruption Budget - at least 3 nodes always running
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 3
+  
+  # Topology spread to distribute across availability zones
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: gridgain9
+          app.kubernetes.io/instance: ha-cluster
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: gridgain9
+          app.kubernetes.io/instance: ha-cluster
+  
+  # Pod anti-affinity to avoid co-location
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: gridgain9
+              app.kubernetes.io/instance: ha-cluster
+          topologyKey: kubernetes.io/hostname
+  
+  # Node affinity for database nodes
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: node-type
+                operator: In
+                values:
+                  - database
+  
+  # Priority class for critical workload
+  priorityClassName: high-priority
+  
+  # Longer graceful shutdown for data consistency
+  terminationGracePeriodSeconds: 120
+  
+  # Services
+  services:
+    - name: external
+      type: LoadBalancer
+      externalTrafficPolicy: Local  # Preserve client IPs
+      ports:
+        - name: rest
+          port: 10300
+        - name: client
+          port: 10800

@@ -1,0 +1,60 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: multi-service-cluster
+spec:
+  replicas: 3
+  
+  persistence:
+    enabled: true
+    size: 30Gi
+  
+  license:
+    content: |
+      {"edition":"ULTIMATE",...}
+  
+  # Multiple service types for different access patterns
+  services:
+    # Internal ClusterIP for pod-to-pod communication
+    - name: internal
+      type: ClusterIP
+      ports:
+        - name: rest
+          port: 10300
+        - name: client
+          port: 10800
+    
+    # LoadBalancer for external REST API access
+    - name: rest-external
+      type: LoadBalancer
+      externalTrafficPolicy: Cluster
+      ports:
+        - name: rest
+          port: 10300
+      annotations:
+        service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+        service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+    
+    # NodePort for client connections
+    - name: client-external
+      type: NodePort
+      ports:
+        - name: client
+          port: 10800
+          nodePort: 30800
+    
+    # ClusterIP for management API
+    - name: management
+      type: ClusterIP
+      ports:
+        - name: management
+          port: 10300
+      sessionAffinity: ClientIP
+  
+  resources:
+    requests:
+      cpu: 2000m
+      memory: 8Gi
+    limits:
+      cpu: 4000m
+      memory: 16Gi

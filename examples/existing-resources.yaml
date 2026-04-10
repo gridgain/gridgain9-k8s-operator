@@ -1,0 +1,50 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: existing-resources-cluster
+spec:
+  replicas: 3
+  
+  # Use existing license secret (created separately)
+  license:
+    secretName: my-existing-license
+    secretKey: gridgain.license
+    mountPath: /licenses/gridgain.license
+  
+  # Use existing GridGain config from ConfigMap
+  gridgainConfig:
+    configMapName: my-existing-gridgain-config
+    mountPath: /etc/gridgain/node-config.conf
+  
+  # Use existing cluster config
+  clusterConfig:
+    secretName: my-existing-cluster-config
+    secretKey: cluster.json
+    mountPath: /etc/gridgain/cluster.json
+  
+  # Use existing PVC
+  persistence:
+    enabled: true
+    existingClaim: my-existing-pvc
+  
+  # Use existing service account
+  serviceAccountName: gridgain-sa
+  
+  # Use existing image pull secrets
+  imagePullSecrets:
+    - name: my-registry-secret
+  
+  # Custom image
+  image:
+    registry: my-registry.com
+    repository: gridgain/gridgain9-custom
+    tag: "9.1.20-custom"
+    pullPolicy: Always
+  
+  resources:
+    requests:
+      cpu: 2000m
+      memory: 8Gi
+    limits:
+      cpu: 4000m
+      memory: 16Gi

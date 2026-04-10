@@ -1,0 +1,21 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: simple-cluster
+spec:
+  replicas: 3
+  persistence:
+#    storageClassName: standard
+    enabled: true
+    size: 20Gi
+  # NOTE: GridGain 9 requires a license for cluster initialization
+  # For testing, you can create a license secret:
+  # kubectl create secret generic gridgain-license --from-file=license.conf=path/to/your/license.conf
+  license:
+    content: |
+      {"edition":"ULTIMATE",...}
+    # secretName: gridgain-license
+    # secretKey: license.conf
+  # clusterConfig:
+  #   content: |
+  #     {}

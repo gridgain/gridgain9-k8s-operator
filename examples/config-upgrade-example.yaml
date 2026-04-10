@@ -1,0 +1,127 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: config-upgrade-cluster
+  labels:
+    example: config-upgrade
+spec:
+  replicas: 3
+  
+  image:
+    tag: "9.1.16"
+  
+  # Upgrade configuration
+  upgradeConfig:
+    nodeTimeoutSeconds: 600
+    clusterTimeoutSeconds: 1800
+    failureThresholdPercent: 20
+    maxUnavailable: 1
+  
+  terminationGracePeriodSeconds: 120
+  
+  persistence:
+    enabled: true
+    size: 20Gi
+  
+  resources:
+    limits:
+      cpu: "4"
+      memory: 8Gi
+    requests:
+      cpu: "4"
+      memory: 8Gi
+  
+  license:
+    content: |
+      ignite{license{content:"edition=ULTIMATE...}}
+  
+  # GridGain configuration - modify this to trigger a configuration upgrade
+  gridgainConfig:
+    content: |
+      ignite {
+        clientConnector {
+          port=10800
+        }
+        network {
+          nodeFinder {
+            netClusterNodes=[
+              "config-upgrade-cluster-headless:3344"
+            ]
+            type=STATIC
+          }
+          port=3344
+        }
+        rest {
+          port=10300
+        }
+        sql {
+          nodeMemoryQuota="50%"
+        }
+      }
+  
+  # Extra JVM arguments - changes here also trigger upgrades
+  extraEnvVars:
+    - name: GRIDGAIN9_EXTRA_JVM_ARGS
+      value: "-Xms4g -Xmx4g -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
+  
+  probes:
+    liveness:
+      httpGet:
+        path: /health/liveness
+        port: 10300
+      initialDelaySeconds: 60
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      httpGet:
+        path: /health/readiness
+        port: 10300
+      initialDelaySeconds: 90
+      periodSeconds: 10
+      timeoutSeconds: 10
+      failureThreshold: 3
+  
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+
+---
+# Configuration Upgrade Example
+#
+# This example demonstrates how configuration changes trigger rolling upgrades:
+#
+# 1. Changes that trigger upgrades:
+#    - Image version changes (spec.image.tag)
+#    - GridGain configuration changes (spec.gridgainConfig.content)
+#    - License changes (spec.license.content)
+#    - Cluster configuration changes (spec.clusterConfig.content)
+#    - JVM arguments changes (spec.extraEnvVars)
+#
+# 2. To perform a configuration upgrade:
+#    a. Modify the gridgainConfig.content above (e.g., change nodeMemoryQuota from 50% to 60%)
+#    b. Apply: kubectl apply -f examples/config-upgrade-example.yaml
+#    c. Monitor: kubectl get gg9 config-upgrade-cluster -w
+#
+# 3. Multi-update upgrade:
+#    You can change multiple things at once:
+#    - Update image.tag to 9.1.17
+#    - AND modify gridgainConfig
+#    - AND change extraEnvVars
+#    All changes will be applied in a single rolling upgrade
+#
+# 4. The operator will:
+#    - Calculate hash of all configuration
+#    - Detect changes by comparing with lastStableConfigHash
+#    - Add config-hash annotation to pods (forces pod recreation)
+#    - Perform rolling update with maxUnavailable: 1
+#    - Verify each pod becomes healthy before proceeding
+#    - Auto-rollback if failure threshold is exceeded
+#
+# 5. Check upgrade status:
+#    kubectl get gg9 config-upgrade-cluster -o jsonpath='{.status.phase}'
+#    kubectl get gg9 config-upgrade-cluster -o jsonpath='{.status.conditions}'
+#
+# 6. View upgrade history:
+#    kubectl get gg9 config-upgrade-cluster -o jsonpath='{.status.lastStableImage}'
+#    kubectl get gg9 config-upgrade-cluster -o jsonpath='{.status.lastStableConfigHash}'

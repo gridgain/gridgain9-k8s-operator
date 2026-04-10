@@ -1,0 +1,63 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: jmx-monitoring-cluster
+spec:
+  replicas: 3
+  
+  persistence:
+    enabled: true
+    size: 20Gi
+  
+  license:
+    secretName: gridgain-license
+    secretKey: license.conf
+  
+  # Enable JMX metrics
+  jmx:
+    enabled: true
+    port: 9404
+    config: |
+      lowercaseOutputName: true
+      lowercaseOutputLabelNames: true
+      rules:
+        - pattern: '^java.lang<type=OperatingSystem><>SystemLoadAverage'
+          name: os_system_load_average
+          help: "System load average"
+          type: GAUGE
+        - pattern: '^java.lang<type=Memory><HeapMemoryUsage>used'
+          name: jvm_memory_heap_used
+          help: "JVM heap memory used"
+          type: GAUGE
+        - pattern: '^java.lang<type=Memory><NonHeapMemoryUsage>used'
+          name: jvm_memory_nonheap_used
+          help: "JVM non-heap memory used"
+          type: GAUGE
+        - pattern: '^java.lang<type=GarbageCollector, name=(.*)><>CollectionCount'
+          name: jvm_gc_collection_total
+          labels:
+            gc: "$1"
+          type: COUNTER
+  
+  # Custom JVM arguments for tuning
+  extraEnvVars:
+    - name: GRIDGAIN9_EXTRA_JVM_ARGS
+      value: "-Xms8g -Xmx8g -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
+  
+  # Pod annotations for Prometheus
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9404"
+    prometheus.io/path: "/metrics"
+  
+  # Expose metrics via LoadBalancer
+  services:
+    - name: metrics
+      type: LoadBalancer
+      ports:
+        - name: jmx
+          port: 9404
+          targetPort: 9404
+        - name: rest
+          port: 10300
+          targetPort: 10300

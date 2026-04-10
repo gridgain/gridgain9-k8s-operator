@@ -1,0 +1,98 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: rollback-example-cluster
+  labels:
+    example: manual-rollback
+spec:
+  replicas: 3
+  
+  # To trigger manual rollback, set this to true
+  rollback: false
+  
+  image:
+    tag: "9.1.16"
+  
+  upgradeConfig:
+    nodeTimeoutSeconds: 600
+    clusterTimeoutSeconds: 1800
+    failureThresholdPercent: 20
+    rollbackTimeoutSeconds: 1800
+    maxUnavailable: 1
+  
+  terminationGracePeriodSeconds: 120
+  
+  persistence:
+    enabled: true
+    size: 20Gi
+  
+  resources:
+    limits:
+      cpu: "2"
+      memory: 4Gi
+    requests:
+      cpu: "2"
+      memory: 4Gi
+  
+  license:
+    content: |
+      ignite{license{content:"edition=ULTIMATE...}}
+  
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+
+---
+# Manual Rollback Example
+#
+# This example demonstrates manual rollback functionality:
+#
+# Scenario 1: Rollback after a failed upgrade
+# ============================================
+# 1. Deploy the cluster initially:
+#    kubectl apply -f examples/rollback-example.yaml
+#    
+# 2. Wait for cluster to be Running:
+#    kubectl get gg9 rollback-example-cluster -w
+#    
+# 3. Trigger an upgrade (change image tag):
+#    kubectl patch gg9 rollback-example-cluster --type=merge -p '{"spec":{"image":{"tag":"9.1.17"}}}'
+#    
+# 4. If upgrade fails or you want to rollback, set rollback flag:
+#    kubectl patch gg9 rollback-example-cluster --type=merge -p '{"spec":{"rollback":true}}'
+#    
+# 5. Monitor rollback:
+#    kubectl get gg9 rollback-example-cluster -w
+#    # Phase will change: Upgrading -> RollingBack -> Running
+#    
+# 6. After rollback completes, the rollback flag is automatically cleared
+#
+# Scenario 2: Automatic rollback on failure
+# =========================================
+# 1. Deploy with a known-bad configuration or image
+# 2. Operator detects failures (pods not ready, timeout, etc.)
+# 3. Operator automatically triggers rollback
+# 4. No manual intervention needed
+#
+# Auto-rollback triggers:
+# - More than 20% pods unhealthy (configurable via failureThresholdPercent)
+# - Upgrade timeout exceeded (configurable via clusterTimeoutSeconds)
+# - Cluster fails to reach ACTIVE state
+#
+# Rollback safety mechanisms:
+# - Maximum 3 rollback attempts to prevent infinite loops
+# - Rollback timeout (default 30 minutes)
+# - Status locks prevent concurrent upgrades
+# - ObservedGeneration prevents spec changes during rollback
+# - If rollback itself fails, cluster enters Failed phase
+#   and requires manual intervention
+#
+# Monitoring rollback:
+# kubectl get gg9 rollback-example-cluster -o jsonpath='{.status.phase}'
+# kubectl get gg9 rollback-example-cluster -o jsonpath='{.status.rollbackCount}'
+# kubectl describe gg9 rollback-example-cluster
+# kubectl get events --field-selector involvedObject.name=rollback-example-cluster
+#
+# Check last stable state:
+# kubectl get gg9 rollback-example-cluster -o jsonpath='{.status.lastStableImage}'
+# kubectl get gg9 rollback-example-cluster -o jsonpath='{.status.lastStableConfigHash}'

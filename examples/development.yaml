@@ -1,0 +1,61 @@
+apiVersion: gridgain-9.gridgain.com/v1
+kind: GridGain9Cluster
+metadata:
+  name: dev-cluster
+spec:
+  replicas: 1  # Single node for development
+  
+  # No persistence for faster iteration
+  persistence:
+    enabled: false
+  
+  # License
+  license:
+    secretName: gridgain-license
+    secretKey: license.conf
+  
+  # Minimal resources
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  
+  # Storage profile - less memory usage
+  storage:
+    profile:
+      memoryPercentage: 40
+  
+  # Fast startup probes for development
+  probes:
+    liveness:
+      httpGet:
+        path: /health/liveness
+        port: 10300
+      initialDelaySeconds: 10
+      periodSeconds: 15
+    readiness:
+      httpGet:
+        path: /health/readiness
+        port: 10300
+      initialDelaySeconds: 10
+      periodSeconds: 5
+  
+  # Debug logging
+  extraEnvVars:
+    - name: GRIDGAIN9_LOG_LEVEL
+      value: DEBUG
+  
+  # NodePort service for easy local access
+  services:
+    - name: external
+      type: NodePort
+      ports:
+        - name: rest
+          port: 10300
+          nodePort: 30300
+        - name: client
+          port: 10800
+          nodePort: 30800
