@@ -44,18 +44,6 @@ kubectl api-resources | grep gridgain
 
 You should see `gridgain9clusters` (short name `gg9`) and the controller pod running.
 
-## Deploy a cluster
-
-After the operator is running, create `GridGain9Cluster` objects in your application namespaces. See **[examples/README.md](examples/README.md)** for scenario-based YAML, customization patterns, verification commands, and cleanup.
-
-**Quick start:**
-
-```bash
-kubectl apply -f examples/simple.yaml
-```
-
-Ensure a license is configured for that manifest (Secret or inline `license.content`—see below).
-
 ## Providing a license
 
 The operator accepts a license in either of these ways.
@@ -94,6 +82,18 @@ spec:
 Replace the placeholder with your full GridGain 9 license JSON (the same payload you would normally put in `license.conf`). Comment out or omit `secretName` / `secretKey` when using `content`.
 
 **Security note:** Inline content is stored in the `GridGain9Cluster` object (and typically in etcd). Prefer a Secret for production so the license is not kept in plain form in the custom resource.
+
+## Deploy a cluster
+
+After the operator is running, create `GridGain9Cluster` objects in your application namespaces. See **[examples/README.md](examples/README.md)** for scenario-based YAML, customization patterns, verification commands, and cleanup.
+
+**Quick start:**
+
+```bash
+kubectl apply -f examples/simple.yaml
+```
+
+Ensure a license is configured for that manifest (Secret or inline `license.content`—see below).
 
 ## Troubleshooting
 
