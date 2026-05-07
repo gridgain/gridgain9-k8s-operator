@@ -30,9 +30,17 @@ This directory contains various example configurations for deploying GridGain 9 
 
 Before deploying any example:
 
-1. **Install the operator** (CRD and controller). Follow the steps in the repository **[README.md](../README.md)**.
+1. **Install cert-manager if needed.** The operator bundle in `resources/controller-resources.yaml` now includes webhook and `cert-manager.io` resources, so a cluster without cert-manager CRDs will reject that manifest.
 
-2. **Configure a license** (required for most examples). Either create a Secret and set `spec.license.secretName` / `secretKey`, or use inline `spec.license.content` as in `simple.yaml`. See **[Providing a license](../README.md#providing-a-license)** in the repository README.
+  ```bash
+  kubectl get crd certificates.cert-manager.io issuers.cert-manager.io
+  ```
+
+  If those CRDs are missing, install cert-manager before continuing.
+
+2. **Install the operator** (CRD and controller). Follow the steps in the repository **[README.md](../README.md)**.
+
+3. **Configure a license** (required for most examples). Either create a Secret and set `spec.license.secretName` / `secretKey`, or use inline `spec.license.content` as in `simple.yaml`. See **[Providing a license](../README.md#providing-a-license)** in the repository README.
 
    ```bash
    kubectl create secret generic gridgain-license \
@@ -359,6 +367,7 @@ For installation issues, operator logs, and common failure modes, see the **[Tro
 
 Quick checklist:
 - Ensure the CRD and controller are installed with server-side apply (see repository README)
+- If applying `resources/controller-resources.yaml` fails on `cert-manager.io` kinds, install cert-manager first
 - Verify the license secret exists where the example expects it
 - Check operator logs: `kubectl logs -n gridgain9-system deployment/gridgain9-controller-manager`
 - Check GridGain pod logs: `kubectl logs <cluster-name>-0`

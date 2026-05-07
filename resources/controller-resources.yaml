@@ -153,6 +153,7 @@ rules:
   resources:
   - pods
   verbs:
+  - delete
   - get
   - list
   - watch
@@ -312,6 +313,23 @@ spec:
     app.kubernetes.io/name: gridgain9
     control-plane: controller-manager
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: gridgain9
+  name: gridgain9-webhook-service
+  namespace: gridgain9-system
+spec:
+  ports:
+  - port: 443
+    protocol: TCP
+    targetPort: 9443
+  selector:
+    app.kubernetes.io/name: gridgain9
+    control-plane: controller-manager
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -342,8 +360,8 @@ spec:
         - --health-probe-bind-address=:8081
         command:
         - /manager
-        image: gridgain/gridgain9-k8s-operator:0.1.0
-        imagePullPolicy: Always
+        image: gridgain/gridgain9-k8s-operator:0.1.1
+        imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
             path: /healthz
@@ -351,7 +369,10 @@ spec:
           initialDelaySeconds: 15
           periodSeconds: 20
         name: manager
-        ports: []
+        ports:
+        - containerPort: 9443
+          name: webhook-server
+          protocol: TCP
         readinessProbe:
           httpGet:
             path: /readyz
@@ -371,11 +392,102 @@ spec:
             drop:
             - ALL
           readOnlyRootFilesystem: true
-        volumeMounts: []
+        volumeMounts:
+        - mountPath: /tmp/k8s-webhook-server/serving-certs
+          name: webhook-cert
+          readOnly: true
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       serviceAccountName: gridgain9-controller-manager
       terminationGracePeriodSeconds: 10
-      volumes: []
+      volumes:
+      - name: webhook-cert
+        secret:
+          defaultMode: 420
+          secretName: webhook-server-cert
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: gridgain9
+  name: gridgain9-serving-cert
+  namespace: gridgain9-system
+spec:
+  dnsNames:
+  - gridgain9-webhook-service.gridgain9-system.svc
+  - gridgain9-webhook-service.gridgain9-system.svc.cluster.local
+  issuerRef:
+    kind: Issuer
+    name: gridgain9-selfsigned-issuer
+  secretName: webhook-server-cert
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: gridgain9
+  name: gridgain9-selfsigned-issuer
+  namespace: gridgain9-system
+spec:
+  selfSigned: {}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from: gridgain9-system/gridgain9-serving-cert
+  name: gridgain9-mutating-webhook-configuration
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: gridgain9-webhook-service
+      namespace: gridgain9-system
+      path: /mutate-gridgain-9-gridgain-com-v1-gridgain9cluster
+  failurePolicy: Fail
+  name: mgridgain9cluster.kb.io
+  rules:
+  - apiGroups:
+    - gridgain-9.gridgain.com
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - gridgain9clusters
+  sideEffects: None
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from: gridgain9-system/gridgain9-serving-cert
+  name: gridgain9-validating-webhook-configuration
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: gridgain9-webhook-service
+      namespace: gridgain9-system
+      path: /validate-gridgain-9-gridgain-com-v1-gridgain9cluster
+  failurePolicy: Fail
+  name: vgridgain9cluster.kb.io
+  rules:
+  - apiGroups:
+    - gridgain-9.gridgain.com
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - gridgain9clusters
+  sideEffects: None
