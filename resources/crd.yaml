@@ -8098,8 +8098,6 @@ spec:
                     minimum: 300
                     type: integer
                 type: object
-            required:
-            - replicas
             type: object
           status:
             description: status defines the observed state of GridGain9Cluster
@@ -8176,6 +8174,12 @@ spec:
               initialized:
                 description: Initialized indicates if the cluster has been initialized
                 type: boolean
+              lastFailedConfigHash:
+                description: |-
+                  LastFailedConfigHash stores the config hash that caused the last rollback,
+                  allowing the operator to avoid immediately retrying the same failed target
+                  after automatic rollback completes.
+                type: string
               lastFailedImage:
                 description: |-
                   LastFailedImage stores the image that caused the last rollback,
@@ -8236,6 +8240,12 @@ spec:
                 description: UpgradeTargetConfigHash is the config hash locked-in
                   when the current upgrade started.
                 type: string
+              upgradeTargetGeneration:
+                description: |-
+                  UpgradeTargetGeneration is the metadata generation locked-in when the current upgrade started.
+                  It identifies the exact spec revision currently being processed by the upgrade controller.
+                format: int64
+                type: integer
               upgradeTargetImage:
                 description: |-
                   UpgradeTargetImage is the image locked-in when the current upgrade started.

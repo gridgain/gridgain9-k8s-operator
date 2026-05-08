@@ -7,8 +7,9 @@ This repository contains the Kubernetes Custom Resource Definition (CRD), contro
 - A Kubernetes cluster you can administer with `kubectl`.
 - **Kubernetes version:** Use a currently supported release. The operator uses `apiextensions.k8s.io/v1` CRDs and **server-side apply**; Kubernetes **1.22+** is recommended.
 - **`kubectl`** configured with access to the target cluster.
+- **cert-manager CRDs installed:** `resources/controller-resources.yaml` includes webhook TLS resources (`Certificate`, `Issuer`) and admission webhooks. Install cert-manager before applying that bundle.
 - **GridGain license:** Most deployments require a license. You can supply it from a Kubernetes Secret or inline in the `GridGain9Cluster` spec (see [Providing a license](#providing-a-license) below).
-- **Container registry access:** The default controller image is `gridgain/gridgain9-k8s-operator:0.1.0` on Docker Hub. If you use a private registry or custom image, adjust the Deployment in `resources/controller-resources.yaml` before applying.
+- **Container registry access:** The default controller image is `gridgain/gridgain9-k8s-operator:0.1.1` on Docker Hub. If you use a private registry or custom image, adjust the Deployment in `resources/controller-resources.yaml` before applying.
 
 ## Upgrade and rollback (alpha)
 
@@ -16,7 +17,7 @@ Rolling image upgrades, configuration-driven rolling updates, and rollback (`spe
 
 ## Install the operator
 
-Apply manifests in this order: CRDs first, then RBAC, namespace, and the controller.
+Apply manifests in this order: CRDs first, then the controller bundle.
 
 ### 1. Install the CRD
 
@@ -28,11 +29,19 @@ Using `--server-side=true` avoids large-object client-side apply issues and is t
 
 ### 2. Install controller resources (RBAC, namespace, Deployment)
 
+Ensure cert-manager is present first:
+
+```bash
+kubectl get crd certificates.cert-manager.io issuers.cert-manager.io
+```
+
+If those CRDs are missing, install cert-manager and wait for it to become ready before continuing.
+
 ```bash
 kubectl apply --server-side=true -f resources/controller-resources.yaml
 ```
 
-This creates the `gridgain9-system` namespace and deploys the operator as `gridgain9-controller-manager`.
+This creates the `gridgain9-system` namespace, RBAC, services, webhook configuration, cert-manager resources, and deploys the operator as `gridgain9-controller-manager`.
 
 ### Verify the installation
 
@@ -104,12 +113,17 @@ Ensure a license is configured for that manifest (Secret or inline `license.cont
 | `GridGain9Cluster` not reconciled | Confirm CRD and controller are installed; check controller logs above. |
 | Cluster pods not starting | License misconfigured (missing Secret, wrong `secretKey`, or invalid `license.content`); storage class for PVCs; resource quotas. |
 | Permission errors | Ensure `resources/controller-resources.yaml` was applied fully (ClusterRoleBindings, etc.). |
+| Apply fails on `cert-manager.io` kinds | Install cert-manager CRDs/controllers first, then re-apply `resources/controller-resources.yaml`. |
 
 **Useful commands**
 
 ```bash
 # Operator logs
 kubectl logs -n gridgain9-system deployment/gridgain9-controller-manager --tail=200
+
+# Webhook and certificate resources
+kubectl get certificate,issuer -n gridgain9-system
+kubectl get validatingwebhookconfiguration,mutatingwebhookconfiguration | grep gridgain9
 
 # CRD and operator-managed objects
 kubectl get crd gridgain9clusters.gridgain-9.gridgain.com
@@ -130,7 +144,7 @@ kubectl delete -f resources/controller-resources.yaml
 kubectl delete -f resources/crd.yaml
 ```
 
-**Note:** Deleting the CRD removes the `GridGain9Cluster` API; ensure all custom resources are deleted or finalized first to avoid stuck objects.
+**Note:** Deleting the CRD removes the `GridGain9Cluster` API; ensure all custom resources are deleted or finalized first to avoid stuck objects. If you plan to remove cert-manager from the cluster too, delete the operator resources first so webhook and certificate objects are cleaned up in the right order.
 
 ## Examples
 
